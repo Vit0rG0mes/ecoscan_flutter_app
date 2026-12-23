@@ -1,129 +1,102 @@
 # EcoScan
 
-EcoScan e um aplicativo Flutter para Android que identifica plantas a partir
-da camera, salva historico e biblioteca e se comunica com uma API FastAPI.
+Aplicativo Android que identifica plantas pela câmera do celular. O usuário fotografa a planta, um modelo de visão computacional indica a espécie mais provável e o resultado pode ser salvo no histórico e em uma biblioteca pessoal.
 
-Documentos de publicacao:
+Projeto em equipe da disciplina de Engenharia de Software do mestrado em Ciência da Computação da UFC (2026).
 
-- [Guia de release](docs/RELEASE.md)
-- [Hospedagem da API no Render](docs/RENDER.md)
-- [Politica de privacidade](PRIVACY_POLICY.md)
+## Funcionalidades
 
-## Telas implementadas
+- **Identificação pela câmera:** a foto é enviada à API, que devolve a planta, a confiança e até três alternativas.
+- **Histórico e biblioteca:** registros com imagem, salvos por usuário no banco de dados.
+- **Conta:** cadastro, login, recuperação de senha por código, edição de perfil e exclusão definitiva da conta.
+- **Sessão segura:** tokens de acesso e de renovação guardados no armazenamento seguro do aparelho.
 
-- **Login**: tela inicial com logo, campos de login e senha, botao de entrada e link de recuperacao de senha.
-- **Historico**: lista de plantas ja identificadas, agrupadas por data, com cards contendo imagem ilustrativa, nome e data.
-- **Minha Biblioteca**: lista de plantas adicionadas pelo usuario, com acao visual de remocao.
-- **Captura**: tela de captura com pre-visualizacao ilustrativa, botao de camera e resultado simulado de identificacao.
+## Modelo de identificação
 
-## Alteracoes realizadas
+O classificador é um YOLO11s treinado com o dataset Plant Classification, do Kaggle. Ele reconhece cinco plantas: bananeira, cafeeiro, coqueiro, mangueira e tomateiro.
 
-- Substituicao do template inicial do contador por uma experiencia completa do EcoScan.
-- Criacao de componentes reutilizaveis para logo, campos de texto, cards de plantas, cabecalho e barra de navegacao.
-- Implementacao de navegacao inferior entre Biblioteca, Historico e Captura.
-- Inclusao de um fluxo simulado de deteccao: ao tocar no botao de camera, o app mostra um resultado e permite adicionar a planta ao historico e a biblioteca.
-- Atualizacao do nome Android do aplicativo para `EcoScan`.
-- Declaracao da permissao de camera no AndroidManifest para preparar a integracao futura com a camera real.
-- Atualizacao do teste de widget para validar o fluxo principal entre as telas.
+No conjunto de teste, a acurácia top-1 foi de **91,75%** ([metadados do modelo](api/ecoscan/model_metadata.json)).
 
-## Estrutura principal
+**Limitações**
+
+- O modelo só conhece essas cinco classes. Fotos de outras plantas podem ser associadas a uma delas; o limiar de confiança de 60% reduz esse erro, mas não o elimina.
+- É um modelo de classificação: a foto deve mostrar uma planta principal.
+
+O treinamento está descrito em [machine_learning](machine_learning/README.md).
+
+## Tecnologias
+
+| Parte | Tecnologias |
+| --- | --- |
+| Aplicativo | Flutter, Dart |
+| API | Python, FastAPI, SQLAlchemy, Alembic |
+| Banco de dados | PostgreSQL |
+| Aprendizado de máquina | YOLO11 (Ultralytics) |
+| Infraestrutura | Docker Compose, Caddy, Render |
+
+## Estrutura
 
 ```text
-lib/
-  main.dart                  # Telas, componentes e navegacao do app
-
-test/
-  widget_test.dart            # Teste basico do fluxo de telas
-
-android/app/src/main/
-  AndroidManifest.xml         # Nome do app e permissao de camera
-```
-
-## Requisitos
-
-- Flutter SDK instalado e configurado no PATH.
-- Android Studio instalado.
-- Um emulador Android ou smartphone Android com depuracao USB ativada.
-
-Verifique o ambiente com:
-
-```bash
-flutter doctor
+lib/               Aplicativo Flutter
+test/              Testes do aplicativo
+api/ecoscan/       API, modelos de dados e migrações
+api/tests/         Testes da API
+machine_learning/  Treinamento do classificador
+docs/              Guias de publicação
 ```
 
 ## Como executar
 
-Na raiz do projeto:
+### 1. API
+
+Requer Docker e o arquivo do modelo treinado, `best.pt`, que não é versionado.
+
+1. Copie `api/.env.example` para `api/.env`.
+2. No `api/.env`, defina `POSTGRES_PASSWORD`, `SECRET_KEY` e o caminho do modelo em `ECOSCAN_MODEL_HOST_PATH`.
+3. Inicie os serviços:
+
+```bash
+cd api
+docker compose up -d --build
+```
+
+A API fica em `http://localhost:8000`, com documentação interativa em `/docs`. Outras formas de execução estão no [guia da API](api/PLANT_SERVER.md).
+
+### 2. Aplicativo
+
+Requer o Flutter SDK e um aparelho ou emulador Android.
 
 ```bash
 flutter pub get
 flutter run
 ```
 
-Para rodar em um celular especifico:
+Em modo debug, o aplicativo encontra a API sozinho quando o celular e o computador estão na mesma rede Wi-Fi. Para usar uma API publicada, informe o endereço HTTPS:
 
 ```bash
-flutter devices
-flutter run -d ID_DO_DISPOSITIVO
+flutter run --dart-define=ECOSCAN_API_BASE_URL=https://endereco-da-api
 ```
 
-Depois da primeira instalacao, o app debug funciona sem cabo USB quando o
-celular e o computador estao na mesma rede Wi-Fi. A API e descoberta
-automaticamente na porta 8000. Consulte
-[a configuracao de rede local](api/PLANT_SERVER.md#uso-sem-cabo-usb-na-rede-local).
+## Testes
 
-Para usar o aplicativo fora da rede local, publique a API no Render e gere o
-app com a URL HTTPS em `ECOSCAN_API_BASE_URL`. Consulte o
-[guia de hospedagem no Render](docs/RENDER.md).
-
-## Como testar no smartphone Android
-
-1. Ative as opcoes de desenvolvedor no Android.
-2. Ative a opcao **Depuracao USB**.
-3. Conecte o smartphone ao computador via USB.
-4. Aceite a autorizacao de depuracao exibida no celular.
-5. Execute `flutter devices` para confirmar se o aparelho foi reconhecido.
-6. Execute `flutter run` para instalar e abrir o app.
-
-Tambem e possivel abrir o projeto no Android Studio, selecionar o dispositivo conectado e clicar em **Run**.
-
-## Comandos de validacao
-
-Antes de publicar no GitHub, rode:
+Aplicativo:
 
 ```bash
-dart format lib/main.dart test/widget_test.dart
 flutter analyze
 flutter test
 ```
 
-## Como subir para o GitHub
-
-Caso o projeto ainda nao esteja versionado:
+API, com as dependências de `api/ecoscan/requirements.txt` instaladas:
 
 ```bash
-git init
-git add .
-git commit -m "Implementa telas iniciais do EcoScan"
-git branch -M main
-git remote add origin https://github.com/SEU_USUARIO/ecoscan_app.git
-git push -u origin main
+cd api
+python -m unittest discover -s tests
 ```
 
-Se o repositorio ja existir localmente:
+## Documentação
 
-```bash
-git status
-git add README.md lib/main.dart test/widget_test.dart android/app/src/main/AndroidManifest.xml
-git commit -m "Documenta e implementa telas iniciais do EcoScan"
-git push
-```
-
-## Proximos passos
-
-- Integrar camera real usando um pacote como `camera`.
-- Implementar permissao de camera em tempo de execucao.
-- Conectar um modelo de reconhecimento de plantas, por exemplo TensorFlow Lite.
-- Persistir historico e biblioteca em armazenamento local ou banco de dados.
-- Criar autenticacao real para login.
-- Adicionar imagens reais ou assets proprios para as plantas.
+- [Guia da API](api/PLANT_SERVER.md)
+- [Publicação da API no Render](docs/RENDER.md)
+- [Geração do release Android](docs/RELEASE.md)
+- [Política de privacidade](PRIVACY_POLICY.md)
+- [Exclusão de conta](ACCOUNT_DELETION.md)
